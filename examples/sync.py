@@ -13965,7 +13965,8 @@ class IntervalsSync:
                 covered = [i for i, w in enumerate(weeks) if any(w["start"] <= d <= w["end"] for d in dates)]
                 moving = [self._fact_number(a.get("moving_time")) for a, _ in contributions]
                 known_moving = math.fsum(v for v in moving if v is not None and v >= 0)
-                aligned = all(v is not None and v >= 0 and v == math.fsum(s)
+                # Allow at most one second per activity between the two clocks.
+                aligned = all(v is not None and v >= 0 and abs(v - math.fsum(s)) <= 1
                               for v, (_, s) in zip(moving, contributions))
                 environments = defaultdict(int)
                 for a, _ in contributions:

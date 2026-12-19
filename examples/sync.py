@@ -4,6 +4,15 @@ Intervals.icu → GitHub/Local JSON Export
 Exports training data for LLM access.
 Supports both automated GitHub sync and manual local export.
 
+Version 3.176 - Interval details answered with "icu_intervals": null (manual entries)
+  count as no interval data, not a failed fetch. A failed detail fetch for session
+  structure is retried on that block's 1/6/24-hour ladder instead of being settled
+  by the stored empty placeholder. source_freshness group rows name up to 10 resources
+  that are not fresh (not_fresh_resources, not_fresh_omitted), and the source_stale
+  message adds a count such as "activity_details (1 of 28)" (issue #32). Also first
+  numbered release of PR #30: report intensity allows one second per activity between
+  zone and moving time before marking a basis unaligned. Protocol v11.114.
+
 Version 3.175 - Hosted publication reads the data branch back up to three times
   before reporting an unknown outcome, without repeating the write; a confirmation
   that still fails names a safe reason and the commit. Protocol v11.112.
@@ -5217,6 +5226,7 @@ class AcquisitionStore:
     SCHEDULED = CORE + ("profile", "aggregate_curves", "messages", "saved_workouts", "history")
     TERMINAL_HTTP = ("http_404", "http_410")
     NATIVE_OUTCOMES = TERMINAL_HTTP + ("resource_gone", "no_gps", "no_elevation", "unsupported_format")
+    NOT_FRESH_LIMIT = 10  # Listed resources per source group; not_fresh_omitted counts the rest.
     SOURCES = CORE + ("profile", "aggregate_curves", "messages", "activity_details",
         "activity_streams", "activity_power", "activity_decoupling", "activity_terrain",
         "route_attachments", "saved_workouts", "history")
@@ -5651,11 +5661,13 @@ class AcquisitionStore:
             self.admitted = due
             return due
 
-    def warn(self, code, message, eligible, emit=True):
+    def warn(self, code, message, eligible, emit=True, since_key=None):
         history = getattr(self.budget, "state", {}).setdefault("warning_since", {})
         prior = history.get(code, {})
-        since = prior.get("since") if prior.get("message") == message else self.stamp(self.now())
-        history[code] = {"message": message, "since": since}
+        # since_key keeps the start time while only counts in the message change.
+        key = message if since_key is None else since_key
+        since = prior.get("since") if prior.get("message") == key else self.stamp(self.now())
+        history[code] = {"message": key, "since": since}
         self.warnings = [w for w in self.warnings if w["code"] != code]
         self.warnings.append({"code": code, "message": message,
                               "since": since, "next_eligible_at": self.stamp(eligible)})
@@ -5700,6 +5712,20 @@ class AcquisitionStore:
             "next_eligible_at": self.stamp(max(due or now, getattr(self.budget, "state", {}).get("hold_until", 0))),
             "coverage": "complete" if all(e["snapshot_present"] and e.get("scope_current", True) for e in rows) else "partial" if any(e["snapshot_present"] for e in rows) else "unknown",
             "scope": scopes[0] if len(scopes) == 1 else {"resources": scopes}}
+        # v3.176 (issue #32): name the resources that are not fresh. _source_freshness
+        # adds untracked resources, then bounds the list.
+        not_fresh = []
+        for entry, value in zip(rows, statuses):
+            if value != "fresh":
+                item_reason = entry.get("reason")
+                if value == "stale" and (item_reason is None or entry.get("status") == "fresh"):
+                    item_reason = "validity_expired"
+                item = {"resource": None}
+                item.update(entry["descriptor"]["params"])
+                item.update(resource=entry["descriptor"]["endpoint"], status=value, reason=item_reason)
+                not_fresh.append(item)
+        if not_fresh:
+            result["not_fresh_resources"] = not_fresh
         outcomes = [{"resource": e["descriptor"]["endpoint"], "outcome": e["native_outcome"]}
                     for e in rows if e.get("native_outcome") in self.NATIVE_OUTCOMES]
         if outcomes:
@@ -6247,7 +6273,7 @@ class IntervalsSync:
     GITHUB_API_URL = "https://api.github.com"
     FTP_HISTORY_FILE = "ftp_history.json"
     HISTORY_FILE = "history.json"
-    VERSION = "3.175"
+    VERSION = "3.176"
     ROUTE_TERRAIN_VERSION = "3.142"
     ROUTE_RETRY_BACKOFF_SECONDS = 15 * 60
     INTERVALS_FILE = "intervals.json"
@@ -6667,6 +6693,10 @@ class IntervalsSync:
                         row.update(status="stale", reason="acquisition_age_unknown")
                     row.update(coverage="partial", last_success_at=None, source_acquired_at=None, age_seconds=None)
                     row["scope"]["untracked_resources"] = sorted(needed - observed_ids)
+                    row.setdefault("not_fresh_resources", []).extend(
+                        {"resource": group + "/" + resource, "status": "stale",
+                         "reason": "acquisition_age_unknown"}
+                        for resource in row["scope"]["untracked_resources"])
             if not any(str(a.get("start_date_local", a.get("date", "")))[:10] >= (
                     datetime.now() - timedelta(days=6)).strftime("%Y-%m-%d") for a in recent):
                 if store.source_status("messages") is None:
@@ -6736,10 +6766,30 @@ class IntervalsSync:
                     row.update(status="deferred", reason="scheduler", next_eligible_at=store.stamp(eligible))
                 if row["status"] in ("deferred", "stale", "unavailable"):
                     row["next_eligible_at"] = store.stamp(max(hold, stamp(row["next_eligible_at"]) or now))
+                items = row.get("not_fresh_resources")
+                if items:
+                    # Most severe first; a bounded list keeps a bad day small.
+                    order = ("unavailable", "deferred", "stale")
+                    items.sort(key=lambda i: (order.index(i["status"]) if i["status"] in order else 3,
+                                              str(i["resource"]), json.dumps(i, sort_keys=True, default=str)))
+                    if len(items) > store.NOT_FRESH_LIMIT:
+                        row["not_fresh_omitted"] = (row.get("not_fresh_omitted", 0)
+                                                    + len(items) - store.NOT_FRESH_LIMIT)
+                        del items[store.NOT_FRESH_LIMIT:]
             affected = sorted(group for group, row in sources.items() if row["status"] != "fresh")
             if affected:
-                store.warn("source_stale", "Sources need refresh: " + ", ".join(affected) + ".", eligible,
-                           emit=affected != state.get("source_warning"))
+                labels = []
+                for group in affected:
+                    row = sources[group]
+                    count = len(row.get("not_fresh_resources") or []) + row.get("not_fresh_omitted", 0)
+                    scope = row.get("scope") or {}
+                    total = ((len(scope["resources"]) if isinstance(scope.get("resources"), list) else 1)
+                             + len(scope.get("untracked_resources") or []))
+                    labels.append(group + " (" + str(count) + " of " + str(max(count, total)) + ")"
+                                  if count else group)
+                store.warn("source_stale", "Sources need refresh: " + ", ".join(labels) + ".", eligible,
+                           emit=affected != state.get("source_warning"),
+                           since_key="Sources need refresh: " + ", ".join(affected) + ".")
             if hold > now and not any(w["code"] == "rate_hold" for w in store.warnings):
                 store.warn("rate_hold", "Requests held until " + store.stamp(hold) + ".", hold)
             if known:
@@ -7088,8 +7138,9 @@ class IntervalsSync:
 
         Returns (status, payload):
             ("ok", icu_intervals_list)  — 200 with non-empty icu_intervals
-            ("no_data", [])             — 200 with empty/missing icu_intervals
-                                          (legitimate unstructured ride)
+            ("no_data", [])             — 200 with empty, null or missing
+                                          icu_intervals (legitimate unstructured
+                                          ride; null on manual entries, v3.176)
             ("terminal_error", "http_NNN") — 404, 410 (resource genuinely gone)
             ("transient", reason_str)   — everything else: 5xx, 429, all other
                                           4xx (incl. 401/403 — auth/config flakes
@@ -7120,7 +7171,10 @@ class IntervalsSync:
                 return ("transient", "parse_error")
             if not isinstance(data, dict):
                 return ("transient", "unexpected_shape")
-            intervals = data.get("icu_intervals", [])
+            # A present null is a definite answer, like a missing key (issue #32).
+            intervals = data.get("icu_intervals")
+            if intervals is None:
+                return ("no_data", [])
             if not isinstance(intervals, list):
                 return ("transient", "unexpected_shape")
             if not intervals:
@@ -20195,6 +20249,7 @@ class IntervalsSync:
                 event_map[str(event["id"])].append(event)
         entries = self._intervals_data.setdefault("activities", [])
         interval_map = {str(e.get("activity_id")): e for e in entries}
+        fetch_state = self._intervals_data.get("fetch_state") or {}
         result = {}
         for act in activities:
             if act.get("type") in ("Walk", "Hike"):
@@ -20261,11 +20316,21 @@ class IntervalsSync:
                 failures.append("streams_" + status)
             raw = act.get("icu_intervals")
             cached_efforts = False
+            retry_detail = False
             if not isinstance(raw, list):
                 raw = entry.get("intervals")
+                # v3.176 (issue #32): the [] stored beside a failed detail fetch is a
+                # placeholder, not a settled empty answer. Retry it on this block's
+                # refresh ladder; an interval-loop fetch_state record owns its own.
+                retry_detail = (not raw and "intervals" not in fetch_state.get(aid, {})
+                                and any(i in ("efforts_transient", "efforts_deferred")
+                                        for i in old.get("issues") or []))
+                if retry_detail:
+                    raw = None
                 cached_efforts = isinstance(raw, list)
             block = self._build_session_structure(act, event, streams, raw, reason)
-            if block["method"] == "fixed_elapsed_thirds" and not isinstance(raw, list):
+            if ((block["method"] == "fixed_elapsed_thirds" or retry_detail)
+                    and not isinstance(raw, list)):
                 iv_status, payload = self._fetch_activity_intervals(aid)
                 retry_after = max(retry_after, getattr(self, "_last_retry_after_secs", None) or 0)
                 raw = payload if iv_status in ("ok", "no_data") else None

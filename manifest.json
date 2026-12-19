@@ -11,16 +11,16 @@
       "hash": "0683b6ae3ded5701305dae4114d317d4346c175824d8db87a22d18e05a61ff77"
     },
     "PROJECT_INSTRUCTIONS_AGENTIC.md": {
-      "hash": "6d7a7d6e2334d2f35d7243c54583b4c6aae9e47a851f6043afe2daba1f3e4b01"
+      "hash": "3812df98ec223cad179f881b6ca534c7593394d74534ce9f7071f1b682835ffd"
     },
     "PROJECT_INSTRUCTIONS_WEB.md": {
-      "hash": "303457a5f8a56d4a3363d2880931964a3390509b66363da397a2b30bfadafd45"
+      "hash": "10adda7232b9d29d76594834858a25de54631a6de016bb4dd9c1a1bdd02d3131"
     },
     "README.md": {
       "hash": "965805aa032f03c5f7f0c0b67369f5b358a3cbd3789addd5bbe63885f061f281"
     },
     "SECTION_11.md": {
-      "hash": "87b0f016ab88da7b143b1d7bff54919773ad235bf96bcc4413d52478455702a0",
+      "hash": "a9d43435f7cc75eb0de98d1483b971a09f945b0705c144241c38324d530b6f07",
       "description": "Coaching protocol"
     },
     "SECURITY.md": {
@@ -30,7 +30,7 @@
       "hash": "5d69e2cb703bd8096d9522c5476126fe46aaf4225be17c96ee8ec50ffe7459b0"
     },
     "SKILL.md": {
-      "hash": "f4d43b991deb19792849dd0d4e80a8d9c7f325bf91d303383db4c17708295f54"
+      "hash": "ad62348bd3e126f1ea67c2b9f0be3e9783b549ebc957519f7248fbabdea1d7cf"
     },
     "THIRD_PARTY_NOTICES.md": {
       "hash": "2d9fa3fc0fe1477ab66d63f9edebe758f329fcda3f439702bbe5a8ff78b9b53e"
@@ -93,7 +93,7 @@
       "hash": "d353591c3be25a25a88ad8c991710875643e7f0a9f4fddf98ba80f31b0352b3d"
     },
     "examples/json-examples/README.md": {
-      "hash": "1a97a016127f927660dd68624030acb4228f1cb7e030fa4c91f856c143294649"
+      "hash": "72661f7b40484c8610c7766aca292fc395f27063ed0b19dfa7c24e11244eac00"
     },
     "examples/json-examples/ftp_history.example.json": {
       "hash": "b2f2d569327c7b030c02969efdadd224bcc6d3df4c63857c3f4e614a75cfcb75"
@@ -231,7 +231,7 @@
       "hash": "53b5f2cc457baab0f89dde417003572e221aea8852873be91fb88317447347a9"
     },
     "examples/sync.py": {
-      "hash": "58e27ce42e652cf3910be54f3a3804cb2320baa91f89df72b498e8d4c6afbc57"
+      "hash": "2ca69004bc99f893a787cdf3cf53d8015236fd320f25a9bdf8cec4b68cce1e3f"
     },
     "examples/workout-library/README.md": {
       "hash": "4d6f5ee1d7b87c8306d4dcbf9ea80bd305ff827f7d3b3c6629b9dd665a811208"

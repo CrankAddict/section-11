@@ -539,7 +539,7 @@ class IntervalsPush:
     """Manage planned workouts on Intervals.icu calendar."""
 
     BASE_URL = "https://intervals.icu/api/v1"
-    VERSION = "0.8"
+    VERSION = "0.9"
 
     # Athlete path ID (v0.7). Intervals.icu uses `i` + digits for current accounts,
     # digits only for early accounts (their Strava athlete ID), and `0` for the
@@ -651,6 +651,10 @@ class IntervalsPush:
         endpoint = "verification" if self.request_budget._write_sent else "pre_read"
         if method != "get":
             endpoint = "write_" + method
+        # v0.9: with no auth given, requests applies a ~/.netrc (or $NETRC) entry for
+        # the host and replaces the Authorization header. This no-op auth turns that
+        # lookup off and changes nothing else, so every send carries the _headers() key.
+        kwargs["auth"] = lambda prepared: prepared
         return self.request_budget.request(
             _ensure_requests(), method, url, endpoint, "core", **kwargs)
 

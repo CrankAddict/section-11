@@ -4,6 +4,11 @@ Intervals.icu → GitHub/Local JSON Export
 Exports training data for LLM access.
 Supports both automated GitHub sync and manual local export.
 
+Version 3.178 - Intervals.icu API requests always send the configured API key. A
+  ~/.netrc (or $NETRC) entry for intervals.icu no longer replaces it; requests on the
+  wire are otherwise unchanged and attachment downloads stay anonymous. push.py v0.9
+  gets the same fix.
+
 Version 3.177 - Intervals.icu API requests take their headers from one helper,
   _intervals_headers(), instead of eight inline copies. The headers sent are unchanged.
 
@@ -6276,7 +6281,7 @@ class IntervalsSync:
     GITHUB_API_URL = "https://api.github.com"
     FTP_HISTORY_FILE = "ftp_history.json"
     HISTORY_FILE = "history.json"
-    VERSION = "3.177"
+    VERSION = "3.178"
     ROUTE_TERRAIN_VERSION = "3.142"
     ROUTE_RETRY_BACKOFF_SECONDS = 15 * 60
     INTERVALS_FILE = "intervals.json"
@@ -6860,6 +6865,7 @@ class IntervalsSync:
 
         v3.177: the only place the Authorization header is built, so an auth change
         happens here. Returns a new dict per call. Attachment downloads stay anonymous.
+        v3.178: _intervals_request keeps a netrc entry from replacing this header.
         """
         return {
             "Authorization": f"Basic {self.intervals_auth}",
@@ -6874,7 +6880,11 @@ class IntervalsSync:
             # Each hop is anonymous, including when local netrc auth is configured.
             kwargs.pop("headers", None)
             kwargs.pop("cookies", None)
-            kwargs["auth"] = lambda prepared: prepared
+        # v3.178: with no auth given, requests applies a ~/.netrc (or $NETRC) entry
+        # for the host and replaces the Authorization header. This no-op auth turns
+        # that lookup off and changes nothing else: reads send exactly the
+        # _intervals_headers() key and attachments stay anonymous.
+        kwargs["auth"] = lambda prepared: prepared
         if urlsplit(url).hostname != "intervals.icu":
             if not attachment:
                 raise ValueError("unexpected API origin")

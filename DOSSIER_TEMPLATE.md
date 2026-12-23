@@ -185,6 +185,8 @@ The health, medication, and supplement content in this section is optional and p
 |---|---|---|---|---|
 | [Time] | [Name] | [Exact dose and formulation] | [Optional; do not speculate about effects] | [Date] |
 
+**Optional:** If your doses change often, a tracker stays current better than this table. [Peakfade](https://peakfade.com/), a free, open-source tracker by the Section 11 author, covers medication and supplements and can share your logs with your AI coach via MCP or API. If you use a tracker, name it here as the source for current doses, but never put its API key in this file.
+
 ### Supplements
 
 Keep the full known stack here if supplement review is one reason for maintaining a private dossier. Record exact label doses when possible; “two capsules” is not enough if the active dose per capsule is unknown.
